@@ -26,10 +26,11 @@ jobs:
 
       - name: Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -38,32 +39,28 @@ jobs:
 
       - name: Extract project
         run: |
-          ZIP_FILE="MR_SEEDAD_Android_Project_with_Gallery_Save.zip"
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name 'MR_SEEDAD_Android_Project_with_Gallery_Save*.zip' | head -n 1)
 
-          if [ ! -f "$ZIP_FILE" ]; then
+          if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Project ZIP not found"
-            echo "Available ZIP files:"
-            find . -maxdepth 1 -name "*.zip"
+            ls -la
             exit 1
           fi
 
           unzip -q "$ZIP_FILE" -d .
 
-          echo "Checking project folder:"
-          ls -la MR_SEEDAD_Android_Project
+          if [ ! -f "MR_SEEDAD_Android_Project/settings.gradle" ] && [ ! -f "MR_SEEDAD_Android_Project/settings.gradle.kts" ]; then
+            echo "ERROR: Android project folder not found"
+            find . -maxdepth 3 -name settings.gradle -o -name settings.gradle.kts
+            exit 1
+          fi
 
       - name: Build APK
-        run: |
-          gradle -p MR_SEEDAD_Android_Project :app:assembleDebug
+        run: gradle -p MR_SEEDAD_Android_Project :app:assembleDebug
 
       - name: Verify APK
         run: |
-          APK="MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated"
-            exit 1
-          fi
-          ls -lh "$APK"
+          test -f MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
