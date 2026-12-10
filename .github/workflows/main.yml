@@ -14,6 +14,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,13 +28,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android packages
+      - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses
+
+          "$SDKMANAGER" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -50,8 +61,7 @@ jobs:
           unzip -q "$ZIP_FILE" -d .
 
           if [ ! -f "MR_SEEDAD_Android_Project/settings.gradle" ] && [ ! -f "MR_SEEDAD_Android_Project/settings.gradle.kts" ]; then
-            echo "ERROR: Android project folder not found"
-            find . -maxdepth 3 -name settings.gradle -o -name settings.gradle.kts
+            echo "ERROR: Project settings file not found"
             exit 1
           fi
 
@@ -60,7 +70,12 @@ jobs:
 
       - name: Verify APK
         run: |
-          test -f MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk
+          APK="MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
