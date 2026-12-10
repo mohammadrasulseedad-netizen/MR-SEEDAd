@@ -1,46 +1,72 @@
 
 name: Build MR-SEEDAD APK
+
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: |
             platforms;android-35
             build-tools;35.0.0
+
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
       - name: Extract project
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -name 'MR_SEEDAD_Android_Project_with_Gallery_Save*.zip' | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Project ZIP not found"
+          ZIP_FILE="MR_SEEDAD_Android_Project_with_Gallery_Save.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Project ZIP not found"
+            echo "Available ZIP files:"
+            find . -maxdepth 1 -name "*.zip"
             exit 1
           fi
+
           unzip -q "$ZIP_FILE" -d .
+
+          echo "Checking project folder:"
+          ls -la MR_SEEDAD_Android_Project
+
       - name: Build APK
-        run: gradle -p MR_SEEDAD_Android_Project :app:assembleDebug
+        run: |
+          gradle -p MR_SEEDAD_Android_Project :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK="MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+          ls -lh "$APK"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MR-SEEDAD-APK
           path: MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk
-      
