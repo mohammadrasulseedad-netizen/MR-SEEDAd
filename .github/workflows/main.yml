@@ -1,4 +1,3 @@
-
 name: Build MR-SEEDAD APK
 
 on:
@@ -50,35 +49,52 @@ jobs:
 
       - name: Extract project
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -name 'MR_SEEDAD_Android_Project_with_Gallery_Save*.zip' | head -n 1)
+          ZIP_FILE="MR_SEEDAD_Android_Project_v42_COMPLETE.zip"
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found"
-            ls -la
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Version 42 ZIP not found"
+            ls -lah
             exit 1
           fi
 
-          unzip -q "$ZIP_FILE" -d .
+          unzip -q "$ZIP_FILE" -d extracted
 
-          if [ ! -f "MR_SEEDAD_Android_Project/settings.gradle" ] && [ ! -f "MR_SEEDAD_Android_Project/settings.gradle.kts" ]; then
-            echo "ERROR: Project settings file not found"
+          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: Gradle settings file not found in ZIP"
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: Android app module not found"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT_DIR"
 
       - name: Build APK
-        run: gradle -p MR_SEEDAD_Android_Project :app:assembleDebug
+        run: gradle -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: Verify APK
         run: |
-          APK="MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK" ]; then
+          APK=$(find "$PROJECT_DIR" -type f -path '*/outputs/apk/debug/app-debug.apk' | head -n 1)
+
+          if [ -z "$APK" ]; then
             echo "ERROR: APK was not generated"
             exit 1
           fi
+
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MR-SEEDAD-APK
-          path: MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
