@@ -28,65 +28,65 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
+            echo "SDK Manager not found"
             exit 1
           fi
-
           yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-          "$SDKMANAGER" --install \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Extract project
+      - name: Select latest project ZIP
         run: |
-          ZIP_FILE="MR_SEEDAD_Android_Project_v42_COMPLETE.zip"
+          ZIP_FILE=$(find . -maxdepth 1 -type f \
+            \( -name 'MR_SEEDAD_Android_Project_v*.zip' \
+            -o -name 'MR_SEEDAD_Android_Project_with_Gallery_Save*.zip' \) \
+            -printf '%f\n' | sort -V | tail -n 1)
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: Version 42 ZIP not found"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Android project ZIP not found"
             ls -lah
             exit 1
           fi
 
+          echo "Selected project: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d extracted
 
-          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          SETTINGS=$(find extracted -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: Gradle settings file not found"
-            find extracted -maxdepth 4 -type f
+            echo "ERROR: Gradle settings not found"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: Android app module not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $PROJECT_DIR"
 
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: Verify APK
         run: |
-          APK=$(find "$PROJECT_DIR" -type f -path '*/outputs/apk/debug/app-debug.apk' | head -n 1)
+          APK=$(find "$PROJECT_DIR" -type f \
+            -path '*/outputs/apk/debug/app-debug.apk' | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK was not generated"
+            echo "ERROR: APK not generated"
             exit 1
           fi
 
