@@ -1,0 +1,74 @@
+name: Build MR-SEEDAD APK v43
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract v43 project
+        run: |
+          ZIP_FILE="MR_SEEDAD_Android_Project_v43_REBUILT.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: $ZIP_FILE not found"
+            ls -lah
+            exit 1
+          fi
+          unzip -q -o "$ZIP_FILE" -d .
+          test -f MR_SEEDAD_Android_Project/settings.gradle
+          test -f MR_SEEDAD_Android_Project/app/src/main/assets/index.html
+
+      - name: Build APK
+        run: gradle -p MR_SEEDAD_Android_Project :app:assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK="MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$APK" ]; then
+            echo "ERROR: APK was not generated or is empty"
+            exit 1
+          fi
+          ls -lh "$APK"
+          file "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MR-SEEDAD-APK-v43
+          path: MR_SEEDAD_Android_Project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
